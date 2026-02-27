@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Quittung</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{--accent:#f5c842;--accent2:#ff6b35;--blue:#3a9eff;--green:#4caf7d;--text:#1a1a1a;--muted:#888;--border:#e5e5e5;--bg:#fafafa;}
+body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px 16px 40px;}
+
+.receipt-card{background:#fff;border-radius:16px;width:100%;max-width:400px;box-shadow:0 4px 24px rgba(0,0,0,.10);overflow:hidden;}
+
+/* Top stripe */
+.receipt-stripe{height:6px;background:linear-gradient(90deg,var(–accent) 0%,var(–accent2) 50%,var(–blue) 100%);}
+
+/* Header */
+.receipt-header{padding:22px 24px 16px;border-bottom:1px solid var(–border);text-align:center;}
+.receipt-logo{font-size:2rem;margin-bottom:6px;}
+.receipt-name{font-family:‘Space Mono’,monospace;font-size:1.1rem;font-weight:700;letter-spacing:2px;color:var(–text);}
+.receipt-sub{font-size:0.72rem;color:var(–muted);font-family:‘Space Mono’,monospace;margin-top:4px;line-height:1.6;}
+
+/* Meta row */
+.receipt-meta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid var(–border);}
+.meta-cell{padding:10px 14px;text-align:center;}
+.meta-cell:not(:last-child){border-right:1px solid var(–border);}
+.meta-label{font-size:0.58rem;color:var(–muted);font-family:‘Space Mono’,monospace;letter-spacing:1px;text-transform:uppercase;}
+.meta-value{font-family:‘Space Mono’,monospace;font-size:0.78rem;font-weight:700;margin-top:3px;}
+
+/* Items */
+.receipt-section{padding:14px 20px;}
+.section-label{font-size:0.62rem;color:var(–muted);font-family:‘Space Mono’,monospace;letter-spacing:2px;text-transform:uppercase;border-bottom:1px dashed var(–border);padding-bottom:6px;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.item-row{display:flex;align-items:baseline;gap:6px;padding:4px 0;}
+.item-qty{font-family:‘Space Mono’,monospace;font-size:0.72rem;color:var(–muted);min-width:20px;}
+.item-name{flex:1;font-size:0.78rem;color:var(–text);}
+.item-price{font-family:‘Space Mono’,monospace;font-size:0.78rem;font-weight:700;color:var(–text);}
+
+/* Totals */
+.receipt-totals{padding:12px 20px;background:#f7f7f7;border-top:1px solid var(–border);}
+.total-row{display:flex;justify-content:space-between;font-family:‘Space Mono’,monospace;font-size:0.68rem;color:var(–muted);padding:2px 0;}
+.total-grand{display:flex;justify-content:space-between;font-family:‘Space Mono’,monospace;font-size:1.1rem;font-weight:700;color:var(–text);border-top:2px solid var(–text);padding-top:10px;margin-top:6px;}
+.total-grand .g-price{color:var(–accent2);}
+
+/* Footer */
+.receipt-footer{padding:16px 20px;text-align:center;border-top:1px solid var(–border);}
+.thank-you{font-size:0.85rem;font-weight:600;color:var(–text);margin-bottom:4px;}
+.footer-sub{font-size:0.65rem;color:var(–muted);font-family:‘Space Mono’,monospace;}
+
+/* Error */
+.error-card{background:#fff;border-radius:16px;width:100%;max-width:400px;padding:40px 24px;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.08);}
+.error-icon{font-size:3rem;margin-bottom:12px;}
+.error-title{font-size:1rem;font-weight:700;color:#e53935;margin-bottom:6px;}
+.error-sub{font-size:0.78rem;color:var(–muted);}
+
+/* Loading */
+.loading{font-family:‘Space Mono’,monospace;font-size:0.82rem;color:var(–muted);margin-top:40px;}
+
+/* Print button */
+.print-btn{margin-top:16px;padding:12px 28px;background:var(–text);color:#fff;border:none;border-radius:10px;cursor:pointer;font-family:‘Syne’,sans-serif;font-weight:700;font-size:0.85rem;display:flex;align-items:center;gap:8px;}
+.print-btn:hover{background:#333;}
+@media print{.print-btn{display:none;}}
+</style>
+
+</head>
+<body>
+<div class="loading" id="loading">⏳ Quittung wird geladen...</div>
+<div id="root"></div>
+
+<script>
+function fmt(n){return parseFloat(n).toFixed(2).replace('.',',') + ' €';}
+
+function render(data){
+  document.getElementById('loading').style.display='none';
+  const now = new Date(data.timestamp);
+  const dateStr = now.toLocaleDateString('de-DE');
+  const timeStr = now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+
+  const essenItems = data.items.filter(i=>i.typ==='essen');
+  const getraenkeItems = data.items.filter(i=>i.typ==='getraenke');
+  const eT = essenItems.reduce((s,b)=>s+b.price*b.qty,0);
+  const gT = getraenkeItems.reduce((s,b)=>s+b.price*b.qty,0);
+  const total = eT + gT;
+  const mwstE = eT - (eT/1.07);
+  const mwstG = gT - (gT/1.19);
+
+  let essenHTML='', getraenkeHTML='';
+  if(essenItems.length){
+    essenHTML=`<div class="receipt-section">
+      <div class="section-label">🍝 Speisen</div>
+      ${essenItems.map(i=>`<div class="item-row"><span class="item-qty">${i.qty}×</span><span class="item-name">${i.name}</span><span class="item-price">${fmt(i.price*i.qty)}</span></div>`).join('')}
+    </div>`;
+  }
+  if(getraenkeItems.length){
+    getraenkeHTML=`<div class="receipt-section" style="padding-top:0">
+      <div class="section-label">🍷 Getränke</div>
+      ${getraenkeItems.map(i=>`<div class="item-row"><span class="item-qty">${i.qty}×</span><span class="item-name">${i.name}</span><span class="item-price">${fmt(i.price*i.qty)}</span></div>`).join('')}
+    </div>`;
+  }
+
+  const html=`
+    <div class="receipt-card">
+      <div class="receipt-stripe"></div>
+      <div class="receipt-header">
+        <div class="receipt-logo">🍽️</div>
+        <div class="receipt-name">${data.restaurantName}</div>
+        <div class="receipt-sub">Digitale Quittung</div>
+      </div>
+      <div class="receipt-meta">
+        <div class="meta-cell"><div class="meta-label">Tisch</div><div class="meta-value">${data.tisch}</div></div>
+        <div class="meta-cell"><div class="meta-label">Datum</div><div class="meta-value" style="font-size:.68rem">${dateStr}</div></div>
+        <div class="meta-cell"><div class="meta-label">Uhrzeit</div><div class="meta-value">${timeStr}</div></div>
+      </div>
+      ${essenHTML}
+      ${getraenkeHTML}
+      <div class="receipt-totals">
+        ${eT>0?`<div class="total-row"><span>MwSt. Speisen 7%</span><span>${fmt(mwstE)}</span></div>`:''}
+        ${gT>0?`<div class="total-row"><span>MwSt. Getränke 19%</span><span>${fmt(mwstG)}</span></div>`:''}
+        <div class="total-grand"><span>GESAMT</span><span class="g-price">${fmt(total)}</span></div>
+      </div>
+      <div class="receipt-footer">
+        <div class="thank-you">Vielen Dank für Ihren Besuch!</div>
+        <div class="footer-sub">Diese Quittung ist digital gültig.</div>
+      </div>
+    </div>
+    <button class="print-btn" onclick="window.print()">🖨️ Quittung drucken</button>`;
+
+  document.getElementById('root').innerHTML=html;
+}
+
+function showError(msg){
+  document.getElementById('loading').style.display='none';
+  document.getElementById('root').innerHTML=`
+    <div class="error-card">
+      <div class="error-icon">⚠️</div>
+      <div class="error-title">Quittung nicht lesbar</div>
+      <div class="error-sub">${msg}</div>
+    </div>`;
+}
+
+// Read data from URL hash
+try {
+  const hash = window.location.hash.slice(1);
+  if(!hash) { showError('Kein Quittungs-QR-Code gescannt. Bitte den QR-Code vom Restaurant scannen.'); }
+  else {
+    const json = atob(hash);
+    const data = JSON.parse(json);
+    render(data);
+  }
+} catch(e) {
+  showError('QR-Code konnte nicht gelesen werden. Bitte erneut scannen.');
+}
+</script>
+
+</body>
+</html>
